@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Statistics on An Hour A Day</title>
+    <link>https://philliams.github.io/tags/statistics/</link>
+    <description>Recent content in Statistics on An Hour A Day</description>
+    <generator>Hugo -- gohugo.io</generator>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 30 Nov 2026 12:00:00 +0000</lastBuildDate><atom:link href="https://philliams.github.io/tags/statistics/index.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Need for Speed: Making Permutation Testing Fast in Python</title>
+      <link>https://philliams.github.io/posts/python_posts/permutation-testing/</link>
+      <pubDate>Mon, 30 Nov 2026 12:00:00 +0000</pubDate>
+      
+      <guid>https://philliams.github.io/posts/python_posts/permutation-testing/</guid>
+      <description>Table of Contents Permutation Testing Paired vs Unpaired Tests Exact Testing of the Null Hypothesis Monte Carlo Permutation Testing Optimizing the Implementation Tooling Baseline Implementation Vectorization Algebraic Optimization Cython: Compile the Remaining Loop Final Results Conclusion Lately, my favourite statistical test is permutation testing. I find it to be one of the most intuitive and powerful ways to test a frequentist hypothesis.
+The fundamental idea behind permuation is rather simple: given two groups and a comparison statistic, randomly shuffle the samples between the groups and observe how the statistic changes.</description>
+    </item>
+    
+  </channel>
+</rss>

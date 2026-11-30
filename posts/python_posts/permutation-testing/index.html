@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en" dir="auto">
+
+<head><meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<meta name="robots" content="index, follow">
+<title>Need for Speed: Making Permutation Testing Fast in Python | An Hour A Day</title>
+<meta name="keywords" content="Python, Machine Learning, Statistics">
+<meta name="description" content="Table of Contents Permutation Testing Paired vs Unpaired Tests Exact Testing of the Null Hypothesis Monte Carlo Permutation Testing Optimizing the Implementation Tooling Baseline Implementation Vectorization Algebraic Optimization Cython: Compile the Remaining Loop Final Results Conclusion Lately, my favourite statistical test is permutation testing. I find it to be one of the most intuitive and powerful ways to test a frequentist hypothesis.
+The fundamental idea behind permuation is rather simple: given two groups and a comparison statistic, randomly shuffle the samples between the groups and observe how the statistic changes.">
+<meta name="author" content="">
+<link rel="canonical" href="https://philliams.github.io/posts/python_posts/permutation-testing/">
+<link crossorigin="anonymous" href="/assets/css/stylesheet.5cfc680b1eeaeef9efbced92d46c2a9e876b72ee14fba85846afc4cff9e6e6f8.css" integrity="sha256-XPxoCx7q7vnvvO2S1Gwqnodrcu4U&#43;6hYRq/Ez/nm5vg=" rel="preload stylesheet" as="style">
+<script defer crossorigin="anonymous" src="/assets/js/highlight.f413e19d0714851f6474e7ee9632408e58ac146fbdbe62747134bea2fa3415e0.js" integrity="sha256-9BPhnQcUhR9kdOfuljJAjlisFG&#43;9vmJ0cTS&#43;ovo0FeA="
+    onload="hljs.initHighlightingOnLoad();"></script>
+<link rel="icon" href="https://philliams.github.io/favicon.ico">
+<link rel="icon" type="image/png" sizes="16x16" href="https://philliams.github.io/favicon-16x16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="https://philliams.github.io/favicon-32x32.png">
+<link rel="apple-touch-icon" href="https://philliams.github.io/apple-touch-icon.png">
+<link rel="mask-icon" href="https://philliams.github.io/safari-pinned-tab.svg">
+<meta name="theme-color" content="#2e2e33">
+<meta name="msapplication-TileColor" content="#2e2e33">
+<noscript>
+    <style>
+        #theme-toggle,
+        .top-link {
+            display: none;
+        }
+
+    </style>
+    <style>
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --theme: rgb(29, 30, 32);
+                --entry: rgb(46, 46, 51);
+                --primary: rgb(218, 218, 219);
+                --secondary: rgb(155, 156, 157);
+                --tertiary: rgb(65, 66, 68);
+                --content: rgb(196, 196, 197);
+                --hljs-bg: rgb(46, 46, 51);
+                --code-bg: rgb(55, 56, 62);
+                --border: rgb(51, 51, 51);
+            }
+
+            .list {
+                background: var(--theme);
+            }
+
+            .list:not(.dark)::-webkit-scrollbar-track {
+                background: 0 0;
+            }
+
+            .list:not(.dark)::-webkit-scrollbar-thumb {
+                border-color: var(--theme);
+            }
+        }
+
+    </style>
+</noscript>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.7/dist/katex.min.css" crossorigin="anonymous">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.7/dist/katex.min.js" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.7/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+    onload="renderMathInElement(document.body);"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            renderMathInElement(document.body, {
+                delimiters: [
+                    {left: "$$", right: "$$", display: true},
+                    {left: "$", right: "$", display: false}
+                ]
+            });
+        });
+    </script>
+
+<meta property="og:title" content="Need for Speed: Making Permutation Testing Fast in Python" />
+<meta property="og:description" content="Table of Contents Permutation Testing Paired vs Unpaired Tests Exact Testing of the Null Hypothesis Monte Carlo Permutation Testing Optimizing the Implementation Tooling Baseline Implementation Vectorization Algebraic Optimization Cython: Compile the Remaining Loop Final Results Conclusion Lately, my favourite statistical test is permutation testing. I find it to be one of the most intuitive and powerful ways to test a frequentist hypothesis.
+The fundamental idea behind permuation is rather simple: given two groups and a comparison statistic, randomly shuffle the samples between the groups and observe how the statistic changes." />
+<meta property="og:type" content="article" />
+<meta property="og:url" content="https://philliams.github.io/posts/python_posts/permutation-testing/" /><meta property="article:section" content="posts" />
+<meta property="article:published_time" content="2026-11-30T12:00:00+00:00" />
+<meta property="article:modified_time" content="2026-11-30T12:00:00+00:00" />
+
+<meta name="twitter:card" content="summary"/>
+<meta name="twitter:title" content="Need for Speed: Making Permutation Testing Fast in Python"/>
+<meta name="twitter:description" content="Table of Contents Permutation Testing Paired vs Unpaired Tests Exact Testing of the Null Hypothesis Monte Carlo Permutation Testing Optimizing the Implementation Tooling Baseline Implementation Vectorization Algebraic Optimization Cython: Compile the Remaining Loop Final Results Conclusion Lately, my favourite statistical test is permutation testing. I find it to be one of the most intuitive and powerful ways to test a frequentist hypothesis.
+The fundamental idea behind permuation is rather simple: given two groups and a comparison statistic, randomly shuffle the samples between the groups and observe how the statistic changes."/>
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position":  1 ,
+      "name": "Posts",
+      "item": "https://philliams.github.io/posts/"
+    }, 
+    {
+      "@type": "ListItem",
+      "position":  2 ,
+      "name": "Need for Speed: Making Permutation Testing Fast in Python",
+      "item": "https://philliams.github.io/posts/python_posts/permutation-testing/"
+    }
+  ]
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Need for Speed: Making Permutation Testing Fast in Python",
+  "name": "Need for Speed: Making Permutation Testing Fast in Python",
+  "description": "Table of Contents Permutation Testing Paired vs Unpaired Tests Exact Testing of the Null Hypothesis Monte Carlo Permutation Testing Optimizing the Implementation Tooling Baseline Implementation Vectorization Algebraic Optimization Cython: Compile the Remaining Loop Final Results Conclusion Lately, my favourite statistical test is permutation testing. I find it to be one of the most intuitive and powerful ways to test a frequentist hypothesis.\nThe fundamental idea behind permuation is rather simple: given two groups and a comparison statistic, randomly shuffle the samples between the groups and observe how the statistic changes.",
+  "keywords": [
+    "Python", "Machine Learning", "Statistics"
+  ],
+  "articleBody": "Table of Contents Permutation Testing Paired vs Unpaired Tests Exact Testing of the Null Hypothesis Monte Carlo Permutation Testing Optimizing the Implementation Tooling Baseline Implementation Vectorization Algebraic Optimization Cython: Compile the Remaining Loop Final Results Conclusion Lately, my favourite statistical test is permutation testing. I find it to be one of the most intuitive and powerful ways to test a frequentist hypothesis.\nThe fundamental idea behind permuation is rather simple: given two groups and a comparison statistic, randomly shuffle the samples between the groups and observe how the statistic changes. If there is a statistically significant difference between the groups, then randomly shuffling them should make the comparison statistic less extreme, while if there is no difference the statistic should remain relatively static.\nThat’s it! Rather than computing test statistic analytically, we can perform a computational test that is much more intuitive, and allows for arbitrary test statistics. The catch is that this simplicity comes with a significant computational cost. In particular, for $n$ data points, we need to perform $2^n$ calculations. This is obviously intractable for any reasonably sized dataset.\nIn this article, we’ll build a paired permutation test from first principles, show various python optimizations to make it run faster, and look at a statistical trick that helps us avoid the $2^n$ compute blowup.\nPermutation Testing Ultimately, we want to compare two groups with different treatments, and conclude whether the difference is statistically significant or not. We observe the control group $A$, and the intervention group $B$, with $N$ matched observations in each. For example, each pair might represent the errors of two machine learning models evaluated on the same dataset.\nWe then need to choose a comparison statistic, which can really be any function of the two groups:\n$$ T = F(A, B) $$\nFor example, a typical comparison statistic would be the difference of the group means\n$$T_{obs}=\\frac{1}{N}\\sum_{i=1}^N(B_i-A_i).$$\nHowever, another statistic which is just as valid could be the ratio of the variances\n$$T_{obs}=\\frac{Var(A)}{Var(B)}$$\nThis gives us a lot of flexibility to implement whatever type of comparison we might want for our use cases. For example, I might want to compare the mean accuracy of models, but also some lower/upper quantile as a proxy for the worst-case accuracy. I might also want to test some ranking or proportion of the time that one model is better than the other. All of these are allowed, and simply require implementing a custom statistic.\nPaired vs unpaired tests Given the two groups $A$ and $B$, we can make a paired test, or an unpaired test. In the unpaired case, we simply randomly shuffle the datapoints between the two groups. Conversely, in the paired setting, we need to preserve the pairing rather than pooling all observations and redistributing them arbitrarily.\nFor example, this interactive demo shows the shuffling of two groups $A$ and $B$ in the paired setting. Note the paired data points (shown by the pale grey lines), and how the swapping ensures that the pair of datapoints is always split between the two groups.\nExact Testing of the Null Hypothesis In order to perform the permutation test, we need to choose two elements up front: 1) the hypothesis and 2) the test statistic.\nAs an example, we might want to test if the mean of group $B$ is larger than the mean of group $A$.\nGiven the hypothesis and the test statistic, calculating the p value is relatively straight forward. We calculate the statistic $T$ for all possible permutations of the dataset. To get the p value, we then calculate what proportion of permutations yield a test static more extreme than the statistic of the inital group.\nnote: Depending on the choice of statistic, you can implement a one-sided or a two sided test. for example, using the difference of group means yields a one sided test (is B larger than A), while using the absolute value of the group differences would yield a two-sided test (is B different than A).\nWe can implement this exact test relatively easily in python:\nfrom itertools import product, combinations import numpy as np def paired_exact_test(a, b, statistic): a, b = np.asarray(a), np.asarray(b) n = len(a) # Calculate the original test statistic observed = statistic(a, b) hits = 0 total = 0 # Enumerate all possible within-pair swaps for mask in product((False, True), repeat=n): perm_a = np.where(mask, b, a) perm_b = np.where(mask, a, b) # Calculate the permuted test statistic permuted = statistic(perm_a, perm_b) # Is the permuted statistic at least as extreme? if permuted \u003e= observed: hits += 1 total += 1 # Proportion of permutations at least as extreme p_value = hits / total return p_value def unpaired_exact_test(a, b, statistic): a, b = np.asarray(a), np.asarray(b) n, m = len(a), len(b) # Calculate the original test statistic observed = statistic(a, b) # Pool observations from both groups pooled = np.concatenate((a, b)) hits = 0 total = 0 # Enumerate all possible group assignments for indices in combinations(range(n + m), n): mask = np.zeros(n + m, dtype=bool) mask[list(indices)] = True perm_a = pooled[mask] perm_b = pooled[~mask] # Calculate the permuted test statistic permuted = statistic(perm_a, perm_b) # Is the permuted statistic at least as extreme? if permuted \u003e= observed: hits += 1 total += 1 # Proportion of permutations at least as extreme p_value = hits / total return p_value Both of these implementations enumerate all possible valid combinations for the permutation test. Even with a correct implementation, exhaustive enumeration scales exponentially and so exhaustive enumeration is effectively out of reach.\nMonte Carlo permutation testing The first major optimization is a change in algorithm. Rather than exactly computing the p value, we can instead estimate it using monte-carlo sampling. The core idea is that we can treat the p value as a biased coin flip, given a random permutation, what is the probability that it is more extreme than the initial statistic?\nThe main benefit of this is that we can now bound the computation needed based on how precise we want p to be, rather than an exponential number of possible permutations.\nFrom the observed data, $X_j\\sim\\mathrm{Bernoulli}(p)$, and the number of exceedances follows a binomial distribution. Consequently\n$$\\hat p=K/M,\\qquad \\operatorname{Var}(\\hat p)=p(1-p)/M.$$\nWe can then sample random permutations from all possible permutations, and use a monte-carlo simulation to estimate $\\hat{p}$. We can quantify its simulation uncertainty using the Wilson score interval. Writing $z=1.96$ for an approximate 95% interval, the formula for $\\hat{p}$ and it’s confidence interval are given:\n$$\\frac{K+z^2/2}{M+z^2}\\ \\pm\\ \\frac{z}{M+z^2}\\sqrt{\\frac{K(M-K)}{M}+\\frac{z^2}{4}}.$$\nimport numpy as np def monte_carlo_test(a, b, statistic, M=10_000, seed=None): a, b = np.asarray(a), np.asarray(b) n = len(a) rng = np.random.default_rng(seed) # Calculate the original test statistic observed = statistic(a, b) K = 0 # Sample M random permutations for _ in range(M): mask = rng.random(n) \u003c 0.5 perm_a = np.where(mask, b, a) perm_b = np.where(mask, a, b) # Calculate the permuted test statistic permuted = statistic(perm_a, perm_b) # Is the permuted statistic at least as extreme? if permuted \u003e= observed: K += 1 # Estimate the p-value p_hat = K / M # Calculate the 95% Wilson score interval z = 1.96 center = (K + z**2 / 2) / (M + z**2) margin = z / (M + z**2) * np.sqrt( K * (M - K) / M + z**2 / 4 ) return p_hat, (center - margin, center + margin) Optimizing the Implementation Using a Monte Carlo algorithm replaces exponential enumeration ($2^n$) with $O(MN)$ work, where $n$ is the number of data points and $m$ is the number of monte-carlo iterations. Switching from the exact algorithm to a monte-carlo estimate makes the problem tractable even for large $n$. However, this does not mean that the implementation itself is fast. Especially in python, a naive implementation using a for-loop will be too slow in practice. This section will start with a vanilla python implementation of the paired-permutations test, and demonstrate various optimizations to make monte-carlo permutation testing fast enough for practical use on large datasets.\nNote: In the following examples, we are assuming a paired test, with the difference in means as the test statistic. The methods described below are generally applicable, but some of the specific optimizations rely on the structure of the difference of means statistics, and might be implemented different for other test statistics.\nTooling Before we can optimize the code, we need a way to measure performance. We will use cProfile to record function call counts and timings and SnakeViz to visualize the performance results.\npython -m cProfile -o profile.prof benchmark.py snakeviz profile.prof Baseline implementation Below is a basic implementation of a paired permutation test, with a difference of means statistic using python lists and for-loops:\nimport random import numpy as np def vanilla_python(vect1, vect2, m): tmp_a = [None for _ in vect1] tmp_b = [None for _ in vect2] initial_statistic = np.mean(vect1) - np.mean(vect2) ns, nf = 0, 0 for _ in range(m): for j in range(len(vect1)): swap = random.choice([True, False]) if swap: tmp_b[j] = vect1[j] tmp_a[j] = vect2[j] else: tmp_a[j] = vect1[j] tmp_b[j] = vect2[j] delta = np.mean(tmp_a) - np.mean(tmp_b) if delta \u003e= initial_statistic: ns += 1 else: nf += 1 # Estimate the p-value p_hat = ns / m # Calculate the 95% Wilson score interval z = 1.96 center = (ns + z**2 / 2) / (m + z**2) margin = z / (m + z**2) * np.sqrt( ns * nf / m + z**2 / 4 ) return p_hat, (center - margin, center + margin) For $n=100,000$ and $m=100$, this implementation takes ~31 seconds as a baseline, with random.choice making up the bulk of the runtime. Let’s see if we can do any better.\nVectorization The first optimizations that we will look at will be to vectorize the operatings using numpy to take advantage of SIMD. For the numpy optimization, we can can introduce a mask of 0s and 1s to perform the shuffling, as well as use vectorization instead of using an inner for-loop:\ndef numpy_python(vect1, vect2, m): initial_statistic = np.mean(vect1) - np.mean(vect2) ns, nf = 0, 0 n = vect1.shape[0] for _ in range(m): mask = np.random.rand(n) \u003e 0.5 a = np.multiply(vect1, mask) + np.multiply(vect2, ~mask) b = np.multiply(vect1, ~mask) + np.multiply(vect2, mask) delta = np.mean(a) - np.mean(b) if delta \u003e= initial_statistic: ns += 1 else: nf += 1 # Estimate the p-value p_hat = ns / m # Calculate the 95% Wilson score interval z = 1.96 center = (ns + z**2 / 2) / (m + z**2) margin = z / (m + z**2) * np.sqrt( ns * nf / m + z**2 / 4 ) return p_hat, (center - margin, center + margin) This numpy-optimized version runs in ~0.3 seconds (the percall column). This is a whopping 100x speedup from a relatively minor refactor! But there’s still a lot of gains to be had, let’s keep going.\nAlgebraic Optimization Now that the permutation test is implemented in a vector friendly way with numpy, we get some free vectorization speed up. But we can also perform some algebraic manipulations to reduce the number of floating point operations we need to perform. Since we are using the difference of means, we care about the comparison of $T(A, B) \\geq T(A’, B’)$ for some permuted samples $A’, B’$.\nLet’s start by looking at the equation for the difference of means:\n$$ T(A, B) = \\frac{1}{n}\\sum{A_i} - \\frac{1}{n}\\sum{B_i} $$\nIf we write out the inequality that we care about, we can re-arrange it to remove the $\\frac{1}{n}$ constant term:\n$$T(A, B) \\geq T(A’, B’) $$ $$\\frac{1}{n}\\sum{A_i} - \\frac{1}{n}\\sum{B_i} \\geq \\frac{1}{n}\\sum{A’_i} - \\frac{1}{n}\\sum{B’_i}$$ $$\\frac{1}{n}\\left(\\sum{A_i} - \\sum{B_i}\\right) \\geq \\frac{1}{n}\\left(\\sum{A’_i} - \\sum{B’_i}\\right)$$ $$\\sum{A_i} - \\sum{B_i} \\geq \\sum{A’_i} - \\sum{B’_i}$$\nFrom that proof, we can see that we don’t need to care about the mean, only the sum. This allows us to eliminate several floating point operations!\nNext, we can start with the difference of sum statistics, and derive a way of pre-computing some results for a major speed-up. For this, we’re going to introduce a masking vector $\\sigma$ which will indicate whether the two values are swapped or not (0 is not swapped, 1 is swapped). Let’s rewrite our statistic using $\\sigma$:\n$$ T(A, B) = \\sum{A_i} - \\sum{B_i}$$ $$ T(A, B) = \\left(A^T ( 1 - \\sigma) + B^T \\sigma\\right) - \\left(A^T \\sigma + B^T (1 - \\sigma)\\right) $$\nDoing a bit of algebraic manipulation, we can simplify the equation to get:\n$$ T(A, B) = (A - B)^T 1 - 2(A - B)^T \\sigma $$\nThis is pretty neat! $A - B$ is a fixed quantity, so we only need to calculate it once up front. On top of that, everything is written vector notation, so we can directly translate it into numpy!\nLooking at the previous formulation of the test statistic, we can notice another clever optimization:\n$$ T(A, B) = (A - B)^T 1 - 2(A - B)^T \\sigma $$\nNotice that $(A - B)^T 1$ is the initial statistic, and will be constant across all tests! As such, we don’t actually need to compare the statistic to the initial statistic. On top of that, we don’t actually care about the value of the test statistic, we just care if it exceeds the initial test statistic:\n$$T(A, B) \\geq T(A’, B’)$$ $$ T(A, B) \\geq T(A, B) - 2(A’ - B’)^T \\sigma$$ $$ 0 \\geq - 2(A’ - B’)^T \\sigma$$ $$ (A’ - B’)^T \\sigma \\geq 0 $$\nThis means that we only need to calculate $2(A’ - B’)^T$ and check if it is greater than 0!\n$$T(A, B)\\geq T(A’ , B’) \\iff (A’ - B’)^T \\sigma \\geq 0 $$\nWe can now precompute the differences once and then count exceedances without constructing either group or even computing the full permuted statistic.\ndef numpy_efficient(A, B, m): delta = A - B n = A.shape[0] ns, nf = 0, 0 for _ in range(m): mask = np.random.rand(n) \u003e 0.5 criterion = delta.T @ mask if criterion \u003e= 0: ns += 1 else: nf += 1 # Estimate the p-value p_hat = ns / m # Calculate the 95% Wilson score interval z = 1.96 center = (ns + z**2 / 2) / (m + z**2) margin = z / (m + z**2) * np.sqrt( ns * nf / m + z**2 / 4 ) return p_hat, (center - margin, center + margin) This implementation runs in ~0.20 seconds, and is a 150x speedup over the original algorithm!\nCython: compile the remaining loop Cython is a programming language that translates python-like code into C/C++. We can use this to rewrite the permutation testing code in a low-level language, but make it available from a python API. This implementation uses Cython to implement the algorithm in a c-like way, using low-level bit-twiddling to achieve much better performance.\nfrom libc.stdlib cimport rand, srand from libc.math cimport sqrt cpdef cython_efficient(double[::1] vect1, double[::1] vect2, int m): cdef int n = vect1.shape[0] cdef int i, j cdef int random_bits cdef int successes = 0 cdef int failures = 0 cdef double criterion cdef double p_hat, center, margin cdef double z = 1.96 # Precompute the paired differences for i in range(n): vect1[i] = (vect1[i] - vect2[i]) # Initialize the random number generator srand(123) # Perform m random permutations for j in range(m): random_bits = rand() criterion = 0.0 for i in range(n): # Extract the least significant bit # and accumulate the masked dot product criterion += (random_bits \u0026 1) * vect1[i] # Shift to the next random bit random_bits \u003e\u003e= 1 # Replenish the random integer if random_bits == 0: random_bits = rand() # Evaluate the comparison criterion if criterion \u003e= 0: successes += 1 else: failures += 1 # Estimate the p-value p_hat = \u003cdouble\u003esuccesses / m # Calculate the 95% Wilson score interval center = (successes + z**2 / 2) / (m + z**2) margin = z / (m + z**2) * sqrt( \u003cdouble\u003esuccesses * failures / m + z**2 / 4 ) return p_hat, (center - margin, center + margin) Build with setuptools and Cython:\n# setup.py from setuptools import setup, Extension from Cython.Build import cythonize setup( ext_modules=cythonize([ Extension( \"permtest_c\", [\"permtest_c.pyx\"], extra_compile_args=[\"-O3\", \"-mavx\", \"-ffast-math\"] ) ]) ) python setup.py build_ext --inplace You can then invoke the code by importing the cython module:\nfrom permtest_c import cython_efficient import numpy as np n = 100_000 m = 100 # Generate sample data A = np.random.normal(0, 1, n) B = np.random.normal(0.1, 1, n) # Perform the permutation test p_hat, (lower, upper) = cython_efficient(A.copy(), B.copy(), m) This Cython implementation completes in a staggering 0.04s, which is a a 750x speedup over the original python code!\nFinal Results For N=100,000 and M=100, we can oserve the runtime and speedups for the different implementations of the permutation testing algorithm\nImplementation Runtime Relative speedup Vanilla Python 30 s 1× NumPy + mask 0.3 s 100× NumPy + mask + algebra 0.20 s 150× Cython + compiler flags 0.04 s 750x Conclusion Permutation testing is a great example of how a conceptually simple statistical test can present a surprisingly interesting computational challenge. In this article, we saw how Monte Carlo sampling can turn a computationally intractable problem into a tractable one, and how a combination of vectorization, algebraic manipulation, and low-level optimizations can dramatically reduce its runtime.\nAdditionally, we saw how performance gains can come from more performant code (numpy vectorization and Cython) as well as mathemtical manipulation to simplify the calculations themselves. Together, these techniques make permutation testing a practical and powerful tool, even for large datasets.\n",
+  "wordCount" : "2909",
+  "inLanguage": "en",
+  "datePublished": "2026-11-30T12:00:00Z",
+  "dateModified": "2026-11-30T12:00:00Z",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://philliams.github.io/posts/python_posts/permutation-testing/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "An Hour A Day",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://philliams.github.io/favicon.ico"
+    }
+  }
+}
+</script>
+</head>
+
+<body class="" id="top">
+<script>
+    if (localStorage.getItem("pref-theme") === "dark") {
+        document.body.classList.add('dark');
+    } else if (localStorage.getItem("pref-theme") === "light") {
+        document.body.classList.remove('dark')
+    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.body.classList.add('dark');
+    }
+
+</script>
+
+<header class="header">
+    <nav class="nav">
+        <div class="logo">
+            <a href="https://philliams.github.io/" accesskey="h" title="An Hour A Day (Alt + H)">An Hour A Day</a>
+            <div class="logo-switches">
+                <button id="theme-toggle" accesskey="t" title="(Alt + T)">
+                    <svg id="moon" xmlns="http://www.w3.org/2000/svg" width="24" height="18" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                    <svg id="sun" xmlns="http://www.w3.org/2000/svg" width="24" height="18" viewBox="0 0 24 24"
+                        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                        stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                        <line x1="1" y1="12" x2="3" y2="12"></line>
+                        <line x1="21" y1="12" x2="23" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <ul id="menu">
+            <li>
+                <a href="https://philliams.github.io/publications/" title="Publications">
+                    <span>Publications</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://philliams.github.io/about/" title="About Me">
+                    <span>About Me</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://philliams.github.io/posts/" title="Posts">
+                    <span>Posts</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://philliams.github.io/search/" title="Search (Alt &#43; /)" accesskey=/>
+                    <span>Search</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://philliams.github.io/tags/" title="Tags">
+                    <span>Tags</span>
+                </a>
+            </li>
+        </ul>
+    </nav>
+</header>
+<main class="main">
+
+<article class="post-single">
+  <header class="post-header">
+    
+    <h1 class="post-title">
+      Need for Speed: Making Permutation Testing Fast in Python
+    </h1>
+    <div class="post-meta"><span title='2026-11-30 12:00:00 +0000 UTC'>November 30, 2026</span>&nbsp;·&nbsp;14 min
+
+</div>
+  </header> 
+  <div class="post-content"><h2 id="table-of-contents">Table of Contents<a hidden class="anchor" aria-hidden="true" href="#table-of-contents">#</a></h2>
+<ul>
+<li><a href="#permutation-testing">Permutation Testing</a>
+<ul>
+<li><a href="#paired-vs-unpaired-tests">Paired vs Unpaired Tests</a></li>
+</ul>
+</li>
+<li><a href="#exact-testing-of-the-null-hypothesis">Exact Testing of the Null Hypothesis</a></li>
+<li><a href="#monte-carlo-permutation-testing">Monte Carlo Permutation Testing</a></li>
+<li><a href="#optimizing-the-implementation">Optimizing the Implementation</a>
+<ul>
+<li><a href="#tooling">Tooling</a></li>
+<li><a href="#baseline-implementation">Baseline Implementation</a></li>
+<li><a href="#vectorization">Vectorization</a></li>
+<li><a href="#algebraic-optimization">Algebraic Optimization</a></li>
+<li><a href="#cython-compile-the-remaining-loop">Cython: Compile the Remaining Loop</a></li>
+<li><a href="#final-results">Final Results</a></li>
+<li><a href="#conclusion">Conclusion</a></li>
+</ul>
+</li>
+</ul>
+<p>Lately, my favourite statistical test is permutation testing. I find it to be one of the most intuitive and powerful ways to test a frequentist hypothesis.</p>
+<p>The fundamental idea behind permuation is rather simple: given two groups and a comparison statistic, randomly shuffle the samples between the groups and observe how the statistic changes. If there is a statistically significant difference between the groups, then randomly shuffling them should make the comparison statistic less extreme, while if there is no difference the statistic should remain relatively static.</p>
+<p>That&rsquo;s it! Rather than computing test statistic analytically, we can perform a computational test that is much more intuitive, and allows for arbitrary test statistics. The catch is that this simplicity comes with a significant computational cost. In particular, for $n$ data points, we need to perform $2^n$ calculations. This is obviously intractable for any reasonably sized dataset.</p>
+<p>In this article, we&rsquo;ll build a paired permutation test from first principles, show various python optimizations to make it run faster, and look at a statistical trick that helps us avoid the $2^n$ compute blowup.</p>
+<h1 id="permutation-testing">Permutation Testing<a hidden class="anchor" aria-hidden="true" href="#permutation-testing">#</a></h1>
+<p>Ultimately, we want to compare two groups with different treatments, and conclude whether the difference is statistically significant or not. We observe the control group $A$, and the intervention group $B$, with $N$ matched observations in each. For example, each pair might represent the errors of two machine learning models evaluated on the same dataset.</p>
+<p>We then need to choose a comparison statistic, which can really be any function of the two groups:</p>
+<p>$$ T = F(A, B) $$</p>
+<p>For example, a typical comparison statistic would be the difference of the group means</p>
+<p>$$T_{obs}=\frac{1}{N}\sum_{i=1}^N(B_i-A_i).$$</p>
+<p>However, another statistic which is just as valid could be the ratio of the variances</p>
+<p>$$T_{obs}=\frac{Var(A)}{Var(B)}$$</p>
+<p>This gives us a lot of flexibility to implement whatever type of comparison we might want for our use cases. For example, I might want to compare the mean accuracy of models, but also some lower/upper quantile as a proxy for the worst-case accuracy. I might also want to test some ranking or proportion of the time that one model is better than the other. All of these are allowed, and simply require implementing a custom statistic.</p>
+<h3 id="paired-vs-unpaired-tests">Paired vs unpaired tests<a hidden class="anchor" aria-hidden="true" href="#paired-vs-unpaired-tests">#</a></h3>
+<p>Given the two groups $A$ and $B$, we can make a paired test, or an unpaired test. In the unpaired case, we simply randomly shuffle the datapoints between the two groups. Conversely, in the paired setting, we  need to preserve the pairing rather than pooling all observations and redistributing them arbitrarily.</p>
+<p><img loading="lazy" src="/images/permutation_test.png" alt="Permutation Swapping"  />
+</p>
+<p>For example, this interactive demo shows the shuffling of two groups $A$ and $B$ in the paired setting. Note the paired data points (shown by the pale grey lines), and how the swapping ensures that the pair of datapoints is always split between the two groups.</p>
+<iframe src="/code/permutation_testing/permutation-demo.html?demo=1" title="Interactive paired permutation" width="100%" height="500" style="border:0" loading="lazy"></iframe>
+<h1 id="exact-testing-of-the-null-hypothesis">Exact Testing of the Null Hypothesis<a hidden class="anchor" aria-hidden="true" href="#exact-testing-of-the-null-hypothesis">#</a></h1>
+<p>In order to perform the permutation test, we need to choose two elements up front: 1) the hypothesis and 2) the test statistic.</p>
+<blockquote>
+<p>As an example, we might want to test if the mean of group $B$ is larger than the mean of group $A$.</p>
+</blockquote>
+<p>Given the hypothesis and the test statistic, calculating the <code>p</code> value is relatively straight forward. We calculate the statistic $T$ for all possible permutations of the dataset. To get the <code>p</code> value, we then calculate what proportion of permutations yield a test static more extreme than the statistic of the inital group.</p>
+<p><strong>note</strong>: Depending on the choice of statistic, you can implement a one-sided or a two sided test. for example, using the difference of group means yields a one sided test (is B larger than A), while using the absolute value of the group differences would yield a two-sided test (is B different than A).</p>
+<p>We can implement this exact test relatively easily in python:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-python" data-lang="python"><span style="display:flex;"><span><span style="color:#f92672">from</span> itertools <span style="color:#f92672">import</span> product, combinations
+</span></span><span style="display:flex;"><span><span style="color:#f92672">import</span> numpy <span style="color:#66d9ef">as</span> np
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#66d9ef">def</span> <span style="color:#a6e22e">paired_exact_test</span>(a, b, statistic):
+</span></span><span style="display:flex;"><span>    a, b <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>asarray(a), np<span style="color:#f92672">.</span>asarray(b)
+</span></span><span style="display:flex;"><span>    n <span style="color:#f92672">=</span> len(a)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Calculate the original test statistic</span>
+</span></span><span style="display:flex;"><span>    observed <span style="color:#f92672">=</span> statistic(a, b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    hits <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>    total <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Enumerate all possible within-pair swaps</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">for</span> mask <span style="color:#f92672">in</span> product((<span style="color:#66d9ef">False</span>, <span style="color:#66d9ef">True</span>), repeat<span style="color:#f92672">=</span>n):
+</span></span><span style="display:flex;"><span>        perm_a <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>where(mask, b, a)
+</span></span><span style="display:flex;"><span>        perm_b <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>where(mask, a, b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e"># Calculate the permuted test statistic</span>
+</span></span><span style="display:flex;"><span>        permuted <span style="color:#f92672">=</span> statistic(perm_a, perm_b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e"># Is the permuted statistic at least as extreme?</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">if</span> permuted <span style="color:#f92672">&gt;=</span> observed:
+</span></span><span style="display:flex;"><span>            hits <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        total <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Proportion of permutations at least as extreme</span>
+</span></span><span style="display:flex;"><span>    p_value <span style="color:#f92672">=</span> hits <span style="color:#f92672">/</span> total
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">return</span> p_value
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#66d9ef">def</span> <span style="color:#a6e22e">unpaired_exact_test</span>(a, b, statistic):
+</span></span><span style="display:flex;"><span>    a, b <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>asarray(a), np<span style="color:#f92672">.</span>asarray(b)
+</span></span><span style="display:flex;"><span>    n, m <span style="color:#f92672">=</span> len(a), len(b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Calculate the original test statistic</span>
+</span></span><span style="display:flex;"><span>    observed <span style="color:#f92672">=</span> statistic(a, b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Pool observations from both groups</span>
+</span></span><span style="display:flex;"><span>    pooled <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>concatenate((a, b))
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    hits <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>    total <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Enumerate all possible group assignments</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">for</span> indices <span style="color:#f92672">in</span> combinations(range(n <span style="color:#f92672">+</span> m), n):
+</span></span><span style="display:flex;"><span>        mask <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>zeros(n <span style="color:#f92672">+</span> m, dtype<span style="color:#f92672">=</span>bool)
+</span></span><span style="display:flex;"><span>        mask[list(indices)] <span style="color:#f92672">=</span> <span style="color:#66d9ef">True</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        perm_a <span style="color:#f92672">=</span> pooled[mask]
+</span></span><span style="display:flex;"><span>        perm_b <span style="color:#f92672">=</span> pooled[<span style="color:#f92672">~</span>mask]
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e"># Calculate the permuted test statistic</span>
+</span></span><span style="display:flex;"><span>        permuted <span style="color:#f92672">=</span> statistic(perm_a, perm_b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e"># Is the permuted statistic at least as extreme?</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">if</span> permuted <span style="color:#f92672">&gt;=</span> observed:
+</span></span><span style="display:flex;"><span>            hits <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        total <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Proportion of permutations at least as extreme</span>
+</span></span><span style="display:flex;"><span>    p_value <span style="color:#f92672">=</span> hits <span style="color:#f92672">/</span> total
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">return</span> p_value
+</span></span></code></pre></div><p>Both of these implementations enumerate all possible valid combinations for the permutation test. Even with a correct implementation, exhaustive enumeration scales exponentially and so exhaustive enumeration is effectively out of reach.</p>
+<h1 id="monte-carlo-permutation-testing">Monte Carlo permutation testing<a hidden class="anchor" aria-hidden="true" href="#monte-carlo-permutation-testing">#</a></h1>
+<p>The first major optimization is a change in algorithm. Rather than exactly computing the <code>p</code> value, we can instead estimate it using monte-carlo sampling. The core idea is that we can treat the <code>p</code> value as a biased coin flip, given a random permutation, what is the probability that it is more extreme than the initial statistic?</p>
+<p>The main benefit of this is that we can now bound the computation needed based on how precise we want <code>p</code> to be, rather than an exponential number of possible permutations.</p>
+<p>From the observed data, $X_j\sim\mathrm{Bernoulli}(p)$, and the number of exceedances follows a binomial distribution. Consequently</p>
+<p>$$\hat p=K/M,\qquad \operatorname{Var}(\hat p)=p(1-p)/M.$$</p>
+<p>We can then sample random permutations from all possible permutations, and use a monte-carlo simulation to estimate $\hat{p}$. We can quantify its simulation uncertainty using the Wilson score interval. Writing $z=1.96$ for an approximate 95% interval, the formula for $\hat{p}$ and it&rsquo;s confidence interval are given:</p>
+<p>$$\frac{K+z^2/2}{M+z^2}\ \pm\ \frac{z}{M+z^2}\sqrt{\frac{K(M-K)}{M}+\frac{z^2}{4}}.$$</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-python" data-lang="python"><span style="display:flex;"><span><span style="color:#f92672">import</span> numpy <span style="color:#66d9ef">as</span> np
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#66d9ef">def</span> <span style="color:#a6e22e">monte_carlo_test</span>(a, b, statistic, M<span style="color:#f92672">=</span><span style="color:#ae81ff">10_000</span>, seed<span style="color:#f92672">=</span><span style="color:#66d9ef">None</span>):
+</span></span><span style="display:flex;"><span>    a, b <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>asarray(a), np<span style="color:#f92672">.</span>asarray(b)
+</span></span><span style="display:flex;"><span>    n <span style="color:#f92672">=</span> len(a)
+</span></span><span style="display:flex;"><span>    rng <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>random<span style="color:#f92672">.</span>default_rng(seed)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Calculate the original test statistic</span>
+</span></span><span style="display:flex;"><span>    observed <span style="color:#f92672">=</span> statistic(a, b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    K <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Sample M random permutations</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">for</span> _ <span style="color:#f92672">in</span> range(M):
+</span></span><span style="display:flex;"><span>        mask <span style="color:#f92672">=</span> rng<span style="color:#f92672">.</span>random(n) <span style="color:#f92672">&lt;</span> <span style="color:#ae81ff">0.5</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        perm_a <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>where(mask, b, a)
+</span></span><span style="display:flex;"><span>        perm_b <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>where(mask, a, b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e"># Calculate the permuted test statistic</span>
+</span></span><span style="display:flex;"><span>        permuted <span style="color:#f92672">=</span> statistic(perm_a, perm_b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e"># Is the permuted statistic at least as extreme?</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">if</span> permuted <span style="color:#f92672">&gt;=</span> observed:
+</span></span><span style="display:flex;"><span>            K <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Estimate the p-value</span>
+</span></span><span style="display:flex;"><span>    p_hat <span style="color:#f92672">=</span> K <span style="color:#f92672">/</span> M
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Calculate the 95% Wilson score interval</span>
+</span></span><span style="display:flex;"><span>    z <span style="color:#f92672">=</span> <span style="color:#ae81ff">1.96</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    center <span style="color:#f92672">=</span> (K <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">2</span>) <span style="color:#f92672">/</span> (M <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>)
+</span></span><span style="display:flex;"><span>    margin <span style="color:#f92672">=</span> z <span style="color:#f92672">/</span> (M <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>) <span style="color:#f92672">*</span> np<span style="color:#f92672">.</span>sqrt(
+</span></span><span style="display:flex;"><span>        K <span style="color:#f92672">*</span> (M <span style="color:#f92672">-</span> K) <span style="color:#f92672">/</span> M <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">4</span>
+</span></span><span style="display:flex;"><span>    )
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">return</span> p_hat, (center <span style="color:#f92672">-</span> margin, center <span style="color:#f92672">+</span> margin)
+</span></span></code></pre></div><iframe src="/code/permutation_testing/permutation-demo.html?demo=3" title="Monte Carlo p-value and Wilson interval" width="100%" height="550" style="border:0" loading="lazy"></iframe>
+<h1 id="optimizing-the-implementation">Optimizing the Implementation<a hidden class="anchor" aria-hidden="true" href="#optimizing-the-implementation">#</a></h1>
+<p>Using a Monte Carlo algorithm replaces exponential enumeration ($2^n$) with $O(MN)$ work, where $n$ is the number of data points and $m$ is the number of monte-carlo iterations. Switching from the exact algorithm to a monte-carlo estimate makes the problem tractable even for large $n$. However, this does not mean that the implementation itself is fast. Especially in python, a naive implementation using a for-loop will be too slow in practice. This section will start with a vanilla python implementation of the paired-permutations test, and demonstrate various optimizations to make monte-carlo permutation testing fast enough for practical use on large datasets.</p>
+<p><strong>Note</strong>: In the following examples, we are assuming a paired test, with the difference in means as the test statistic. The methods described below are generally applicable, but some of the specific optimizations rely on the structure of the difference of means statistics, and might be implemented different for other test statistics.</p>
+<h2 id="tooling">Tooling<a hidden class="anchor" aria-hidden="true" href="#tooling">#</a></h2>
+<p>Before we can optimize the code, we need a way to measure performance. We will use <code>cProfile</code> to record function call counts and timings and SnakeViz to visualize the performance results.</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-bash" data-lang="bash"><span style="display:flex;"><span>python -m cProfile -o profile.prof benchmark.py
+</span></span><span style="display:flex;"><span>snakeviz profile.prof
+</span></span></code></pre></div><h2 id="baseline-implementation">Baseline implementation<a hidden class="anchor" aria-hidden="true" href="#baseline-implementation">#</a></h2>
+<p>Below is a basic implementation of a paired permutation test, with a difference of means statistic using python lists and for-loops:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-python" data-lang="python"><span style="display:flex;"><span><span style="color:#f92672">import</span> random
+</span></span><span style="display:flex;"><span><span style="color:#f92672">import</span> numpy <span style="color:#66d9ef">as</span> np
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#66d9ef">def</span> <span style="color:#a6e22e">vanilla_python</span>(vect1, vect2, m):
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    tmp_a <span style="color:#f92672">=</span> [<span style="color:#66d9ef">None</span> <span style="color:#66d9ef">for</span> _ <span style="color:#f92672">in</span> vect1]
+</span></span><span style="display:flex;"><span>    tmp_b <span style="color:#f92672">=</span> [<span style="color:#66d9ef">None</span> <span style="color:#66d9ef">for</span> _ <span style="color:#f92672">in</span> vect2]
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    initial_statistic <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>mean(vect1) <span style="color:#f92672">-</span> np<span style="color:#f92672">.</span>mean(vect2)
+</span></span><span style="display:flex;"><span>    ns, nf <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>, <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">for</span> _ <span style="color:#f92672">in</span> range(m):
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">for</span> j <span style="color:#f92672">in</span> range(len(vect1)):
+</span></span><span style="display:flex;"><span>            swap <span style="color:#f92672">=</span> random<span style="color:#f92672">.</span>choice([<span style="color:#66d9ef">True</span>, <span style="color:#66d9ef">False</span>])
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>            <span style="color:#66d9ef">if</span> swap:
+</span></span><span style="display:flex;"><span>                tmp_b[j] <span style="color:#f92672">=</span> vect1[j]
+</span></span><span style="display:flex;"><span>                tmp_a[j] <span style="color:#f92672">=</span> vect2[j]
+</span></span><span style="display:flex;"><span>            <span style="color:#66d9ef">else</span>:
+</span></span><span style="display:flex;"><span>                tmp_a[j] <span style="color:#f92672">=</span> vect1[j]
+</span></span><span style="display:flex;"><span>                tmp_b[j] <span style="color:#f92672">=</span> vect2[j]
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        delta <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>mean(tmp_a) <span style="color:#f92672">-</span> np<span style="color:#f92672">.</span>mean(tmp_b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">if</span> delta <span style="color:#f92672">&gt;=</span> initial_statistic:
+</span></span><span style="display:flex;"><span>            ns <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">else</span>:
+</span></span><span style="display:flex;"><span>            nf <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Estimate the p-value</span>
+</span></span><span style="display:flex;"><span>    p_hat <span style="color:#f92672">=</span> ns <span style="color:#f92672">/</span> m
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Calculate the 95% Wilson score interval</span>
+</span></span><span style="display:flex;"><span>    z <span style="color:#f92672">=</span> <span style="color:#ae81ff">1.96</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    center <span style="color:#f92672">=</span> (ns <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">2</span>) <span style="color:#f92672">/</span> (m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>)
+</span></span><span style="display:flex;"><span>    margin <span style="color:#f92672">=</span> z <span style="color:#f92672">/</span> (m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>) <span style="color:#f92672">*</span> np<span style="color:#f92672">.</span>sqrt(
+</span></span><span style="display:flex;"><span>        ns <span style="color:#f92672">*</span> nf <span style="color:#f92672">/</span> m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">4</span>
+</span></span><span style="display:flex;"><span>    )
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">return</span> p_hat, (center <span style="color:#f92672">-</span> margin, center <span style="color:#f92672">+</span> margin)
+</span></span></code></pre></div><p><img loading="lazy" src="/images/perm_vanilla_perf.png" alt="Vanilla implementation performance"  />
+</p>
+<p>For $n=100,000$ and $m=100$, this implementation takes ~31 seconds as a baseline, with <code>random.choice</code> making up the bulk of the runtime. Let&rsquo;s see if we can do any better.</p>
+<h2 id="vectorization">Vectorization<a hidden class="anchor" aria-hidden="true" href="#vectorization">#</a></h2>
+<p>The first optimizations that we will look at will be to vectorize the operatings using numpy to take advantage of SIMD. For the numpy optimization, we can can introduce a mask of 0s and 1s to perform the shuffling, as well as use vectorization instead of using an inner for-loop:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-python" data-lang="python"><span style="display:flex;"><span><span style="color:#66d9ef">def</span> <span style="color:#a6e22e">numpy_python</span>(vect1, vect2, m):
+</span></span><span style="display:flex;"><span>    initial_statistic <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>mean(vect1) <span style="color:#f92672">-</span> np<span style="color:#f92672">.</span>mean(vect2)
+</span></span><span style="display:flex;"><span>    ns, nf <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>, <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    n <span style="color:#f92672">=</span> vect1<span style="color:#f92672">.</span>shape[<span style="color:#ae81ff">0</span>]
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">for</span> _ <span style="color:#f92672">in</span> range(m):
+</span></span><span style="display:flex;"><span>        mask <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>random<span style="color:#f92672">.</span>rand(n) <span style="color:#f92672">&gt;</span> <span style="color:#ae81ff">0.5</span>
+</span></span><span style="display:flex;"><span>        a <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>multiply(vect1, mask) <span style="color:#f92672">+</span> np<span style="color:#f92672">.</span>multiply(vect2, <span style="color:#f92672">~</span>mask)
+</span></span><span style="display:flex;"><span>        b <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>multiply(vect1, <span style="color:#f92672">~</span>mask) <span style="color:#f92672">+</span> np<span style="color:#f92672">.</span>multiply(vect2, mask)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        delta <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>mean(a) <span style="color:#f92672">-</span> np<span style="color:#f92672">.</span>mean(b)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">if</span> delta <span style="color:#f92672">&gt;=</span> initial_statistic:
+</span></span><span style="display:flex;"><span>            ns <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">else</span>:
+</span></span><span style="display:flex;"><span>            nf <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Estimate the p-value</span>
+</span></span><span style="display:flex;"><span>    p_hat <span style="color:#f92672">=</span> ns <span style="color:#f92672">/</span> m
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Calculate the 95% Wilson score interval</span>
+</span></span><span style="display:flex;"><span>    z <span style="color:#f92672">=</span> <span style="color:#ae81ff">1.96</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    center <span style="color:#f92672">=</span> (ns <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">2</span>) <span style="color:#f92672">/</span> (m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>)
+</span></span><span style="display:flex;"><span>    margin <span style="color:#f92672">=</span> z <span style="color:#f92672">/</span> (m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>) <span style="color:#f92672">*</span> np<span style="color:#f92672">.</span>sqrt(
+</span></span><span style="display:flex;"><span>        ns <span style="color:#f92672">*</span> nf <span style="color:#f92672">/</span> m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">4</span>
+</span></span><span style="display:flex;"><span>    )
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">return</span> p_hat, (center <span style="color:#f92672">-</span> margin, center <span style="color:#f92672">+</span> margin)
+</span></span></code></pre></div><p>This numpy-optimized version runs in ~0.3 seconds (the <code>percall</code> column). This is a whopping 100x speedup from a relatively minor refactor! But there&rsquo;s still a lot of gains to be had, let&rsquo;s keep going.</p>
+<p><img loading="lazy" src="/images/perm_numpy_perf.png" alt="alt text"  />
+</p>
+<h2 id="algebraic-optimization">Algebraic Optimization<a hidden class="anchor" aria-hidden="true" href="#algebraic-optimization">#</a></h2>
+<p>Now that the permutation test is implemented in a vector friendly way with numpy, we get some free vectorization speed up. But we can also perform some algebraic manipulations to reduce the number of floating point operations we need to perform. Since we are using the difference of means, we care about the comparison of $T(A, B) \geq T(A&rsquo;, B&rsquo;)$ for some permuted samples $A&rsquo;, B&rsquo;$.</p>
+<p>Let&rsquo;s start by looking at the equation for the difference of means:</p>
+<p>$$ T(A, B) = \frac{1}{n}\sum{A_i} - \frac{1}{n}\sum{B_i} $$</p>
+<p>If we write out the inequality that we care about, we can re-arrange it to remove the $\frac{1}{n}$ constant term:</p>
+<p>$$T(A, B) \geq T(A&rsquo;, B&rsquo;) $$
+$$\frac{1}{n}\sum{A_i} - \frac{1}{n}\sum{B_i} \geq \frac{1}{n}\sum{A&rsquo;_i} - \frac{1}{n}\sum{B&rsquo;_i}$$
+$$\frac{1}{n}\left(\sum{A_i} - \sum{B_i}\right) \geq \frac{1}{n}\left(\sum{A&rsquo;_i} - \sum{B&rsquo;_i}\right)$$
+$$\sum{A_i} - \sum{B_i} \geq \sum{A&rsquo;_i} - \sum{B&rsquo;_i}$$</p>
+<p>From that proof, we can see that we don&rsquo;t need to care about the mean, only the sum. This allows us to eliminate several floating point operations!</p>
+<p>Next, we can start with the difference of sum statistics, and derive a way of pre-computing some results for a major speed-up. For this, we&rsquo;re going to introduce a masking vector $\sigma$ which will indicate whether the two values are swapped or not (0 is not swapped, 1 is swapped). Let&rsquo;s rewrite our statistic using $\sigma$:</p>
+<p>$$ T(A, B) = \sum{A_i} - \sum{B_i}$$
+$$ T(A, B) = \left(A^T ( 1 - \sigma) + B^T \sigma\right) - \left(A^T \sigma + B^T (1 - \sigma)\right) $$</p>
+<p>Doing a bit of algebraic manipulation, we can simplify the equation to get:</p>
+<p>$$ T(A, B) = (A - B)^T 1 - 2(A - B)^T \sigma  $$</p>
+<p>This is pretty neat! $A - B$ is a fixed quantity, so we only need to calculate it once up front. On top of that, everything is written vector notation, so we can directly translate it into numpy!</p>
+<p>Looking at the previous formulation of the test statistic, we can notice another clever optimization:</p>
+<p>$$ T(A, B) = (A - B)^T 1 - 2(A - B)^T \sigma  $$</p>
+<p>Notice that $(A - B)^T 1$ is the initial statistic, and will be constant across all tests! As such, we don&rsquo;t actually need to compare the statistic to the initial statistic. On top of that, we don&rsquo;t actually care about the value of the test statistic, we just care if it exceeds the initial test statistic:</p>
+<p>$$T(A, B) \geq T(A&rsquo;, B&rsquo;)$$
+$$ T(A, B) \geq T(A, B) - 2(A&rsquo; - B&rsquo;)^T \sigma$$
+$$ 0 \geq - 2(A&rsquo; - B&rsquo;)^T \sigma$$
+$$ (A&rsquo; - B&rsquo;)^T \sigma \geq 0 $$</p>
+<p>This means that we only need to calculate $2(A&rsquo; - B&rsquo;)^T$ and check if it is greater than 0!</p>
+<p>$$T(A, B)\geq T(A&rsquo; , B&rsquo;) \iff (A&rsquo; - B&rsquo;)^T \sigma \geq 0 $$</p>
+<p>We can now precompute the differences once and then count exceedances without constructing either group or even computing the full permuted statistic.</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-python" data-lang="python"><span style="display:flex;"><span><span style="color:#66d9ef">def</span> <span style="color:#a6e22e">numpy_efficient</span>(A, B, m):
+</span></span><span style="display:flex;"><span>    delta <span style="color:#f92672">=</span> A <span style="color:#f92672">-</span> B
+</span></span><span style="display:flex;"><span>    n <span style="color:#f92672">=</span> A<span style="color:#f92672">.</span>shape[<span style="color:#ae81ff">0</span>]
+</span></span><span style="display:flex;"><span>    ns, nf <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>, <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">for</span> _ <span style="color:#f92672">in</span> range(m):
+</span></span><span style="display:flex;"><span>        mask <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>random<span style="color:#f92672">.</span>rand(n) <span style="color:#f92672">&gt;</span> <span style="color:#ae81ff">0.5</span>
+</span></span><span style="display:flex;"><span>        criterion <span style="color:#f92672">=</span> delta<span style="color:#f92672">.</span>T <span style="color:#f92672">@</span> mask
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">if</span> criterion <span style="color:#f92672">&gt;=</span> <span style="color:#ae81ff">0</span>:
+</span></span><span style="display:flex;"><span>            ns <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">else</span>:
+</span></span><span style="display:flex;"><span>            nf <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Estimate the p-value</span>
+</span></span><span style="display:flex;"><span>    p_hat <span style="color:#f92672">=</span> ns <span style="color:#f92672">/</span> m
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Calculate the 95% Wilson score interval</span>
+</span></span><span style="display:flex;"><span>    z <span style="color:#f92672">=</span> <span style="color:#ae81ff">1.96</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    center <span style="color:#f92672">=</span> (ns <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">2</span>) <span style="color:#f92672">/</span> (m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>)
+</span></span><span style="display:flex;"><span>    margin <span style="color:#f92672">=</span> z <span style="color:#f92672">/</span> (m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>) <span style="color:#f92672">*</span> np<span style="color:#f92672">.</span>sqrt(
+</span></span><span style="display:flex;"><span>        ns <span style="color:#f92672">*</span> nf <span style="color:#f92672">/</span> m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">4</span>
+</span></span><span style="display:flex;"><span>    )
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">return</span> p_hat, (center <span style="color:#f92672">-</span> margin, center <span style="color:#f92672">+</span> margin)
+</span></span></code></pre></div><p>This implementation runs in ~0.20 seconds, and is a 150x speedup over the original algorithm!</p>
+<h2 id="cython-compile-the-remaining-loop">Cython: compile the remaining loop<a hidden class="anchor" aria-hidden="true" href="#cython-compile-the-remaining-loop">#</a></h2>
+<p>Cython is a programming language that translates python-like code into C/C++. We can use this to rewrite the permutation testing code in a low-level language, but make it available from a python API. This implementation uses Cython to implement the algorithm in a c-like way, using low-level bit-twiddling to achieve much better performance.</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-cython" data-lang="cython"><span style="display:flex;"><span><span style="color:#66d9ef">from</span> libc.stdlib <span style="color:#66d9ef">cimport</span> rand, srand
+</span></span><span style="display:flex;"><span><span style="color:#66d9ef">from</span> libc.math <span style="color:#66d9ef">cimport</span> sqrt
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#66d9ef">cpdef</span> <span style="color:#a6e22e">cython_efficient</span>(double[::<span style="color:#ae81ff">1</span>] vect1,
+</span></span><span style="display:flex;"><span>                       double[::<span style="color:#ae81ff">1</span>] vect2,
+</span></span><span style="display:flex;"><span>                       int m):
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">cdef</span> <span style="color:#66d9ef">int</span> <span style="color:#a6e22e">n</span> <span style="color:#f92672">=</span> vect1<span style="color:#f92672">.</span>shape[<span style="color:#ae81ff">0</span>]
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">cdef</span> <span style="color:#66d9ef">int</span> <span style="color:#a6e22e">i</span>, <span style="color:#a6e22e">j</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">cdef</span> <span style="color:#66d9ef">int</span> <span style="color:#a6e22e">random_bits</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">cdef</span> <span style="color:#66d9ef">int</span> <span style="color:#a6e22e">successes</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">cdef</span> <span style="color:#66d9ef">int</span> <span style="color:#a6e22e">failures</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">0</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">cdef</span> <span style="color:#66d9ef">double</span> <span style="color:#a6e22e">criterion</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">cdef</span> <span style="color:#66d9ef">double</span> <span style="color:#a6e22e">p_hat</span>, <span style="color:#a6e22e">center</span>, <span style="color:#a6e22e">margin</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">cdef</span> <span style="color:#66d9ef">double</span> <span style="color:#a6e22e">z</span> <span style="color:#f92672">=</span> <span style="color:#ae81ff">1.96</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Precompute the paired differences</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">for</span> i <span style="color:#f92672">in</span> range(n):
+</span></span><span style="display:flex;"><span>        vect1[i] <span style="color:#f92672">=</span> (vect1[i] <span style="color:#f92672">-</span> vect2[i])
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Initialize the random number generator</span>
+</span></span><span style="display:flex;"><span>    srand(<span style="color:#ae81ff">123</span>)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Perform m random permutations</span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">for</span> j <span style="color:#f92672">in</span> range(m):
+</span></span><span style="display:flex;"><span>        random_bits <span style="color:#f92672">=</span> rand()
+</span></span><span style="display:flex;"><span>        criterion <span style="color:#f92672">=</span> <span style="color:#ae81ff">0.0</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">for</span> i <span style="color:#f92672">in</span> range(n):
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>            <span style="color:#75715e"># Extract the least significant bit</span>
+</span></span><span style="display:flex;"><span>            <span style="color:#75715e"># and accumulate the masked dot product</span>
+</span></span><span style="display:flex;"><span>            criterion <span style="color:#f92672">+=</span> (random_bits <span style="color:#f92672">&amp;</span> <span style="color:#ae81ff">1</span>) <span style="color:#f92672">*</span> vect1[i]
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>            <span style="color:#75715e"># Shift to the next random bit</span>
+</span></span><span style="display:flex;"><span>            random_bits <span style="color:#f92672">&gt;&gt;=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>            <span style="color:#75715e"># Replenish the random integer</span>
+</span></span><span style="display:flex;"><span>            <span style="color:#66d9ef">if</span> random_bits <span style="color:#f92672">==</span> <span style="color:#ae81ff">0</span>:
+</span></span><span style="display:flex;"><span>                random_bits <span style="color:#f92672">=</span> rand()
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>        <span style="color:#75715e"># Evaluate the comparison criterion</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">if</span> criterion <span style="color:#f92672">&gt;=</span> <span style="color:#ae81ff">0</span>:
+</span></span><span style="display:flex;"><span>            successes <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>        <span style="color:#66d9ef">else</span>:
+</span></span><span style="display:flex;"><span>            failures <span style="color:#f92672">+=</span> <span style="color:#ae81ff">1</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Estimate the p-value</span>
+</span></span><span style="display:flex;"><span>    p_hat <span style="color:#f92672">=</span> &lt;<span style="color:#66d9ef">double</span>&gt;successes <span style="color:#f92672">/</span> m
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#75715e"># Calculate the 95% Wilson score interval</span>
+</span></span><span style="display:flex;"><span>    center <span style="color:#f92672">=</span> (successes <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">2</span>) <span style="color:#f92672">/</span> (m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>)
+</span></span><span style="display:flex;"><span>    margin <span style="color:#f92672">=</span> z <span style="color:#f92672">/</span> (m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span>) <span style="color:#f92672">*</span> sqrt(
+</span></span><span style="display:flex;"><span>        &lt;<span style="color:#66d9ef">double</span>&gt;successes <span style="color:#f92672">*</span> failures <span style="color:#f92672">/</span> m <span style="color:#f92672">+</span> z<span style="color:#f92672">**</span><span style="color:#ae81ff">2</span> <span style="color:#f92672">/</span> <span style="color:#ae81ff">4</span>
+</span></span><span style="display:flex;"><span>    )
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>    <span style="color:#66d9ef">return</span> p_hat, (center <span style="color:#f92672">-</span> margin, center <span style="color:#f92672">+</span> margin)
+</span></span></code></pre></div><p>Build with setuptools and Cython:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-python" data-lang="python"><span style="display:flex;"><span><span style="color:#75715e"># setup.py</span>
+</span></span><span style="display:flex;"><span><span style="color:#f92672">from</span> setuptools <span style="color:#f92672">import</span> setup, Extension
+</span></span><span style="display:flex;"><span><span style="color:#f92672">from</span> Cython.Build <span style="color:#f92672">import</span> cythonize
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>setup(
+</span></span><span style="display:flex;"><span>    ext_modules<span style="color:#f92672">=</span>cythonize([
+</span></span><span style="display:flex;"><span>        Extension(
+</span></span><span style="display:flex;"><span>            <span style="color:#e6db74">&#34;permtest_c&#34;</span>,
+</span></span><span style="display:flex;"><span>            [<span style="color:#e6db74">&#34;permtest_c.pyx&#34;</span>],
+</span></span><span style="display:flex;"><span>            extra_compile_args<span style="color:#f92672">=</span>[<span style="color:#e6db74">&#34;-O3&#34;</span>, <span style="color:#e6db74">&#34;-mavx&#34;</span>, <span style="color:#e6db74">&#34;-ffast-math&#34;</span>]
+</span></span><span style="display:flex;"><span>        )
+</span></span><span style="display:flex;"><span>    ])
+</span></span><span style="display:flex;"><span>)
+</span></span></code></pre></div><div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-bash" data-lang="bash"><span style="display:flex;"><span>python setup.py build_ext --inplace
+</span></span></code></pre></div><p>You can then invoke the code by importing the cython module:</p>
+<div class="highlight"><pre tabindex="0" style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4;"><code class="language-python" data-lang="python"><span style="display:flex;"><span><span style="color:#f92672">from</span> permtest_c <span style="color:#f92672">import</span> cython_efficient
+</span></span><span style="display:flex;"><span><span style="color:#f92672">import</span> numpy <span style="color:#66d9ef">as</span> np
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span>n <span style="color:#f92672">=</span> <span style="color:#ae81ff">100_000</span>
+</span></span><span style="display:flex;"><span>m <span style="color:#f92672">=</span> <span style="color:#ae81ff">100</span>
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#75715e"># Generate sample data</span>
+</span></span><span style="display:flex;"><span>A <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>random<span style="color:#f92672">.</span>normal(<span style="color:#ae81ff">0</span>, <span style="color:#ae81ff">1</span>, n)
+</span></span><span style="display:flex;"><span>B <span style="color:#f92672">=</span> np<span style="color:#f92672">.</span>random<span style="color:#f92672">.</span>normal(<span style="color:#ae81ff">0.1</span>, <span style="color:#ae81ff">1</span>, n)
+</span></span><span style="display:flex;"><span>
+</span></span><span style="display:flex;"><span><span style="color:#75715e"># Perform the permutation test</span>
+</span></span><span style="display:flex;"><span>p_hat, (lower, upper) <span style="color:#f92672">=</span> cython_efficient(A<span style="color:#f92672">.</span>copy(), B<span style="color:#f92672">.</span>copy(), m)
+</span></span></code></pre></div><p>This Cython implementation completes in a staggering 0.04s, which is a a 750x speedup over the original python code!</p>
+<h2 id="final-results">Final Results<a hidden class="anchor" aria-hidden="true" href="#final-results">#</a></h2>
+<p>For N=100,000 and M=100, we can oserve the runtime and speedups for the different implementations of the permutation testing algorithm</p>
+<table>
+<thead>
+<tr>
+<th>Implementation</th>
+<th style="text-align:right">Runtime</th>
+<th style="text-align:right">Relative speedup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vanilla Python</td>
+<td style="text-align:right">30 s</td>
+<td style="text-align:right">1×</td>
+</tr>
+<tr>
+<td>NumPy + mask</td>
+<td style="text-align:right">0.3 s</td>
+<td style="text-align:right">100×</td>
+</tr>
+<tr>
+<td>NumPy + mask + algebra</td>
+<td style="text-align:right">0.20 s</td>
+<td style="text-align:right">150×</td>
+</tr>
+<tr>
+<td>Cython + compiler flags</td>
+<td style="text-align:right">0.04 s</td>
+<td style="text-align:right">750x</td>
+</tr>
+</tbody>
+</table>
+<h2 id="conclusion">Conclusion<a hidden class="anchor" aria-hidden="true" href="#conclusion">#</a></h2>
+<p>Permutation testing is a great example of how a conceptually simple statistical test can present a surprisingly interesting computational challenge. In this article, we saw how Monte Carlo sampling can turn a computationally intractable problem into a tractable one, and how a combination of vectorization, algebraic manipulation, and low-level optimizations can dramatically reduce its runtime.</p>
+<p>Additionally, we saw how performance gains can come from more performant code (numpy vectorization and Cython) as well as mathemtical manipulation to simplify the calculations themselves. Together, these techniques make permutation testing a practical and powerful tool, even for large datasets.</p>
+
+
+  </div>
+
+  <footer class="post-footer">
+    <ul class="post-tags">
+      <li><a href="https://philliams.github.io/tags/python/">Python</a></li>
+      <li><a href="https://philliams.github.io/tags/machine-learning/">Machine Learning</a></li>
+      <li><a href="https://philliams.github.io/tags/statistics/">Statistics</a></li>
+    </ul>
+  </footer>
+</article>
+    </main>
+    
+<footer class="footer">
+    <span>&copy; 2026 <a href="https://philliams.github.io/">An Hour A Day</a></span>
+    <span>
+        Powered by
+        <a href="https://gohugo.io/" rel="noopener noreferrer" target="_blank">Hugo</a> &
+        <a href="https://github.com/adityatelange/hugo-PaperMod/" rel="noopener" target="_blank">PaperMod</a>
+    </span>
+</footer>
+<a href="#top" aria-label="go to top" title="Go to Top (Alt + G)" class="top-link" id="top-link" accesskey="g">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 6" fill="currentColor">
+        <path d="M12 6H0l6-6z" />
+    </svg>
+</a>
+
+<script>
+    let menu = document.getElementById('menu')
+    if (menu) {
+        menu.scrollLeft = localStorage.getItem("menu-scroll-position");
+        menu.onscroll = function () {
+            localStorage.setItem("menu-scroll-position", menu.scrollLeft);
+        }
+    }
+
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+        anchor.addEventListener("click", function (e) {
+            e.preventDefault();
+            var id = this.getAttribute("href").substr(1);
+            if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                document.querySelector(`[id='${decodeURIComponent(id)}']`).scrollIntoView({
+                    behavior: "smooth"
+                });
+            } else {
+                document.querySelector(`[id='${decodeURIComponent(id)}']`).scrollIntoView();
+            }
+            if (id === "top") {
+                history.replaceState(null, null, " ");
+            } else {
+                history.pushState(null, null, `#${id}`);
+            }
+        });
+    });
+
+</script>
+<script>
+    var mybutton = document.getElementById("top-link");
+    window.onscroll = function () {
+        if (document.body.scrollTop > 800 || document.documentElement.scrollTop > 800) {
+            mybutton.style.visibility = "visible";
+            mybutton.style.opacity = "1";
+        } else {
+            mybutton.style.visibility = "hidden";
+            mybutton.style.opacity = "0";
+        }
+    };
+
+</script>
+<script>
+    document.getElementById("theme-toggle").addEventListener("click", () => {
+        if (document.body.className.includes("dark")) {
+            document.body.classList.remove('dark');
+            localStorage.setItem("pref-theme", 'light');
+        } else {
+            document.body.classList.add('dark');
+            localStorage.setItem("pref-theme", 'dark');
+        }
+    })
+
+</script>
+</body>
+
+</html>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Grad School on An Hour A Day</title>
+    <link>https://philliams.github.io/tags/grad-school/</link>
+    <description>Recent content in Grad School on An Hour A Day</description>
+    <generator>Hugo -- gohugo.io</generator>
+    <language>en-us</language>
+    <lastBuildDate>Sun, 01 Dec 2024 12:00:00 +0000</lastBuildDate><atom:link href="https://philliams.github.io/tags/grad-school/index.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>University College London - Part 2</title>
+      <link>https://philliams.github.io/posts/ucl/ucl_part_2/</link>
+      <pubDate>Sun, 01 Dec 2024 12:00:00 +0000</pubDate>
+      
+      <guid>https://philliams.github.io/posts/ucl/ucl_part_2/</guid>
+      <description>I&amp;rsquo;ve recently wrapped up my master&amp;rsquo;s at University College London, bringing to a close one of the most intellectually challenging and personally rewarding years of my life. I wanted to take the opportunity to reflect on what initially motivated me to pursue a master&amp;rsquo;s, the research I ended up conducting, my experience living in London, and what I&amp;rsquo;ve taken away from it all.
+Why a Master&amp;rsquo;s at UCL? I completed my undergraduate degree in Chemical Engineering and Computer Science at the University of Ottawa in 2019.</description>
+    </item>
+    
+    <item>
+      <title>University College London - Part 1</title>
+      <link>https://philliams.github.io/posts/ucl/ucl_part_1/</link>
+      <pubDate>Fri, 24 May 2024 12:00:00 +0000</pubDate>
+      
+      <guid>https://philliams.github.io/posts/ucl/ucl_part_1/</guid>
+      <description>I wrote my last final this week, and so I wanted to take the opportunity to give a recap of my first two terms in Machine Learning at University College London.
+First weeks in London While courses started mid-October, I ended up moving to London sometime mid-September to give me some time to get settled in. Notably, I spent about 2 weeks reviewing “Mathematics for Machine Learning” by Deisenroth et al.</description>
+    </item>
+    
+  </channel>
+</rss>
