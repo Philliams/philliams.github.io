@@ -3,7 +3,7 @@ title: "University College London - Part 1"
 date: 2024-05-24T12:00:00Z
 tags: ["UCL", "Grad School"]
 ShowReadingTime: true
-weight: 1 # Pin this post
+# weight: 1 # Pin this post
 ---
 
 I wrote my last final this week, and so I wanted to take the opportunity to give a recap of my first two terms in Machine Learning at University College London. 

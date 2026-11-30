@@ -6,7 +6,6 @@ ShowReadingTime: true
 # cover:
 #     image: "/posts/career_5_years/splash.jpg"
 #     alt: "Moving on"
-weight: 1 # Pin this post
 ---
 
 This September I am taking a leave from my job at $dayjob$ to pursue a Master's of Science in Machine Learning at University College London. As I am opening a new chapter in my life, I want to reflect and write down some of the key themes from my first 5 years in industry.

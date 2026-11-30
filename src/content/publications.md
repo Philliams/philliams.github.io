@@ -8,6 +8,13 @@ title: "Publications"
 - [Google Scholar](https://scholar.google.com/citations?user=w88KdSAAAAAJ&hl=en)
 - [Github](https://github.com/Philliams)
 
+# Masters Thesis 
+
+M.Sc. in Machine Learning, University College London, "Constraint Queries"
+
+* Advisor: Dr. Brooks Paige
+* Download link: [Constraint Queries](../Thesis_Constraint_Queries.pdf)
+
 # Presentations
 
 ## 2021
@@ -16,7 +23,7 @@ title: "Publications"
 
 ## 2020
 
-- Machine Learning in the cloud (slides) - Canadian Undergraduate Software Engineering Conference ([youtube](https://www.youtube.com/watch?v=3RRFFYgbsDk))
+- Machine Learning in the cloud - Canadian Undergraduate Software Engineering Conference ([youtube](https://www.youtube.com/watch?v=3RRFFYgbsDk))
 - An introduction to time series forecasting - Guest Lecture, University of Ottawa
 
 # Patents
@@ -52,3 +59,7 @@ title: "Publications"
 ## 2016
 
 - SINN : Shepard Interpolation Neural Networks - International Symposium on Visual Computing
+
+# Miscellaneous Projects
+
+- Pro-bono work as an expert witness for an AI copyright case in the canadian federal court: [CIPPIC Files Memorandum of Fact and Law in CIPPIC v Sahni](https://www.cippic.ca/news/cippic-files-memorandum-of-fact-and-law-in-cippic-v-sahni)
