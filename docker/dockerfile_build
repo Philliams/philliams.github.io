@@ -5,4 +5,4 @@ COPY /blog_build /build
 
 WORKDIR /src
 
-ENTRYPOINT hugo --destination ../build
+ENTRYPOINT hugo --noTimes --destination ../build
